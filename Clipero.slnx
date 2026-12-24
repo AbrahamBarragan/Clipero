@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="Clipero/Clipero.vcxproj" Id="87dcf26c-7975-478e-80aa-2a76834e6226" />
+</Solution>
