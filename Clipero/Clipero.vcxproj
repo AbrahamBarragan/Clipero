@@ -145,6 +145,7 @@
     <ClCompile Include="Clipero.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="BufferAudio.h" />
     <ClInclude Include="BufferCircular.h" />
     <ClInclude Include="BufferPaquetes.h" />
     <ClInclude Include="Codificador.h" />
