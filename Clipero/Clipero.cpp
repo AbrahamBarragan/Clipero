@@ -25,6 +25,7 @@
 #include "ConvertidorGpu.h"
 #include "BufferPaquetes.h"
 #include "EscritorClip.h"
+#include "CapturadorAudio.h"
 #include <ctime>
 #include <string>
 #include <algorithm>
@@ -342,6 +343,19 @@ public:
         grabando_ = true;
         capturaSesion_.StartCapture();
         trabajador_ = std::thread([this]() { Trabajar(); });
+
+        // Pista 1: Juego
+        DWORD pidJuego = 0;
+        GetWindowThreadProcessId(ventana_, &pidJuego);
+        if (pidJuego != 0) {
+            pistasAudio_.push_back(std::make_unique<CapturadorAudio>("Juego", ModoAudio::Proceso, pidJuego, SEGUNDOS_BUFFER, t0_));
+        }
+        // Pista 2: Discord (Si esta abierto)
+        if (DWORD pidDiscord = CapturadorAudio::BuscarPidRaiz(L"Discord.exe")) {
+            pistasAudio_.push_back(std::make_unique<CapturadorAudio>("Discord", ModoAudio::Proceso, pidDiscord, SEGUNDOS_BUFFER, t0_));
+        }
+        // Pista 3: Microfono
+        pistasAudio_.push_back(std::make_unique<CapturadorAudio>("Microfono", ModoAudio::Microfono, 0, SEGUNDOS_BUFFER, t0_));
     }
 
     ~Sesion() { Detener(); }
@@ -356,7 +370,17 @@ public:
     double Guardar(const std::string & ruta) {
         auto paquetes = buffer_->CopiarTodo();
         if (paquetes.empty()) return -1;
-        return GuardarClip(ruta.c_str(), codificador_->Contexto(), paquetes);
+        
+        const long long baseVideo = paquetes.front()->pts;
+        const AVRational baseTiempoVideo{ 1, FPS };
+        std::vector<PistaAudio> audios;
+        for (const auto& a : pistasAudio_) {
+            auto pista = a->CopiarPistaDesde(baseVideo, baseTiempoVideo);
+            if (!pista.paquetes.empty()) {
+                audios.push_back(std::move(pista));
+            }
+        }
+        return GuardarClip(ruta.c_str(), codificador_->Contexto(), paquetes, audios);
     }
 
 private:
@@ -370,8 +394,9 @@ private:
             if (grabando_) {
                 try {
                     long long t = f.SystemRelativeTime().count();
-                    if (t0_ < 0) t0_ = t;
-                    long long pts = (t - t0_ + periodo_ / 2) / periodo_;
+                    long long esperado = -1;
+                    t0_.compare_exchange_strong(esperado, t);
+                    long long pts = (t - t0_.load() + periodo_ / 2) / periodo_;
                     if (pts > ultimoPts_) {
                         int espacio = convertidor_->ReservarEspacio();
                         if (espacio < 0) {
@@ -524,7 +549,8 @@ private:
 
     std::mutex cerrojo_;
     std::atomic<bool> grabando_{ false }, cerrada_{ false }, error_{ false }, detenida_{ false };
-    long long t0_ = -1;
+    std::atomic<long long> t0_{ -1 };
+    std::vector<std::unique_ptr<CapturadorAudio>> pistasAudio_;
     long long ultimoPts_ = -1;
     std::atomic<int> enviados_{ 0 }, sinMesa_{ 0 };
 

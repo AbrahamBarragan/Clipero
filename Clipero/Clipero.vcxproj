@@ -148,13 +148,19 @@
     <ClInclude Include="BufferAudio.h" />
     <ClInclude Include="BufferCircular.h" />
     <ClInclude Include="BufferPaquetes.h" />
+    <ClInclude Include="CapturadorAudio.h" />
     <ClInclude Include="Codificador.h" />
+    <ClInclude Include="CodificadorAudio.h" />
     <ClInclude Include="ConvertidorGpu.h" />
     <ClInclude Include="EscritorClip.h" />
     <ClInclude Include="Frame.h" />
+    <ClInclude Include="resource.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Clipero.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
