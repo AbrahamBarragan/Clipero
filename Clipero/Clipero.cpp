@@ -26,6 +26,7 @@
 #include "BufferPaquetes.h"
 #include "EscritorClip.h"
 #include "CapturadorAudio.h"
+#include "DetectorVoz.h"
 #include <ctime>
 #include <string>
 #include <algorithm>
@@ -307,7 +308,8 @@ class Sesion {
 public:
     Sesion(const winrt::com_ptr<ID3D11Device>& device,
         const winrt::com_ptr<ID3D11DeviceContext>& context,
-        HWND ventana)
+        HWND ventana,
+        DetectorVoz* detectorVoz = nullptr)
         : ventana_(ventana), periodo_(10'000'000 / FPS) {
 
         item_ = CrearItemDeVentana(ventana);
@@ -354,8 +356,12 @@ public:
         if (DWORD pidDiscord = CapturadorAudio::BuscarPidRaiz(L"Discord.exe")) {
             pistasAudio_.push_back(std::make_unique<CapturadorAudio>("Discord", ModoAudio::Proceso, pidDiscord, SEGUNDOS_BUFFER, t0_));
         }
-        // Pista 3: Microfono
-        pistasAudio_.push_back(std::make_unique<CapturadorAudio>("Microfono", ModoAudio::Microfono, 0, SEGUNDOS_BUFFER, t0_));
+        // Pista 3: Microfono (tambien alimenta al detector de voz)
+        pistasAudio_.push_back(std::make_unique<CapturadorAudio>(
+            "Microfono", ModoAudio::Microfono, 0, SEGUNDOS_BUFFER, t0_, 48000, 192'000,
+            [detectorVoz](const float* m, size_t n) {
+                if (detectorVoz) detectorVoz->AgregarPCM48kEstereo(m, n);
+            }));
     }
 
     ~Sesion() { Detener(); }
@@ -523,6 +529,7 @@ private:
         }
         colaCv_.notify_all();
         if (trabajador_.joinable()) trabajador_.join();
+        for (auto& a : pistasAudio_) a->Detener();
         try { codificador_->Terminar(); }
         catch (...) {}
         try {
@@ -752,6 +759,19 @@ void Ejecutar() {
     Beep(1000, 100);
     Beep(1300, 100);
 
+    const DWORD hiloPrincipal = GetCurrentThreadId();
+    std::unique_ptr<DetectorVoz> detectorVoz;
+    try {
+        auto rutaModelo = (CarpetaDelPrograma() / ".." / ".." / "whisper.cpp" / "models" / "ggml-base.bin").string();
+        detectorVoz = std::make_unique<DetectorVoz>(rutaModelo, [hiloPrincipal]() {
+            PostThreadMessageW(hiloPrincipal, WM_HOTKEY, ID_GUARDAR, 0);
+            });
+        std::cout << Hora() << "Detector de voz listo (di 'clipealo')\n";
+    }
+    catch (std::exception const& e) {
+        std::cout << Hora() << "Detector de voz desactivado: " << e.what() << "\n";
+    }
+
     // --- Esperar teclas ---
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
@@ -785,7 +805,7 @@ void Ejecutar() {
                 try {
                     std::cout << Hora() << "Juego detectado: " << AUtf8(programa.c_str())
                         << ". Empiezo a grabar.\n";
-                    sesion = std::make_unique<Sesion>(device, context, ventana);
+                    sesion = std::make_unique<Sesion>(device, context, ventana, detectorVoz.get());
                     std::cout << Hora() << "Grabando. F8 = guardar los ultimos " << SEGUNDOS_BUFFER << " s\n";
                     bandeja.Texto(L"Clipero: grabando " + programa);
                     Beep(1000, 100);

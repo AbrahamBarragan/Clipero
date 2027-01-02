@@ -8,6 +8,7 @@
 #include <wrl/implements.h>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -61,11 +62,13 @@ class CapturadorAudio {
 public:
     CapturadorAudio(std::string nombre, ModoAudio modo, DWORD pid,
         double segundosBuffer, const std::atomic<long long>& t0Qpc,
-        int sampleRate = 48000, int bitRate = 192'000)
+        int sampleRate = 48000, int bitRate = 192'000,
+        std::function<void(const float*, size_t)> alRecibirPCM = nullptr)
         : nombre_(std::move(nombre)), modo_(modo), pid_(pid),
         t0Qpc_(t0Qpc), sampleRate_(sampleRate),
         buffer_(segundosBuffer + 5.0, AVRational{ 1, sampleRate }),
-        codificador_(sampleRate, bitRate, [this](const AVPacket& p) { buffer_.Agregar(p); }) {
+        codificador_(sampleRate, bitRate, [this](const AVPacket& p) { buffer_.Agregar(p); }),
+        alRecibirPCM_(std::move(alRecibirPCM)) {
         hilo_ = std::thread([this]() { Ejecutar(); });
     }
 
@@ -246,10 +249,12 @@ private:
                                     bufEstereo[i * 2 + 1] = mono[i];
                                 }
                                 codificador_.AgregarPCMIntercalado(bufEstereo.data(), frames, pts);
+                                if (alRecibirPCM_) alRecibirPCM_(bufEstereo.data(), frames);
                             }
                             else {
                                 const float* estereo = reinterpret_cast<const float*>(datos);
                                 codificador_.AgregarPCMIntercalado(estereo, frames, pts);
+                                if (alRecibirPCM_) alRecibirPCM_(estereo, frames);
                             }
                         }
 
@@ -279,4 +284,5 @@ private:
     CodificadorAudio codificador_;
     std::atomic<bool> detener_{ false };
     std::thread hilo_;
+    std::function<void(const float*, size_t)> alRecibirPCM_;
 };

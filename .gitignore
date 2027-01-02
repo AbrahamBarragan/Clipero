@@ -365,3 +365,6 @@ FodyWeavers.xsd
 # Clips y audios de prueba
 *.mp4
 *.wav
+
+whisper.cpp/
+*.bin
